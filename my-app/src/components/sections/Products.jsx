@@ -1,0 +1,147 @@
+import { useEffect, useState, useCallback } from "react";
+import React from "react";
+import { motion } from "framer-motion";
+import toast, { Toaster } from "react-hot-toast"; // npm i react-hot-toast
+
+// ---------------------------------------------------
+// Motion variants
+const cardVariants = {
+  hidden: { opacity: 0, y: 40, scale: 0.95 },
+  visible: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.5, ease: "easeOut" } },
+};
+
+const hoverVariants = {
+  hover: { scale: 1.03, rotate: 0.3, boxShadow: "0 8px 25px rgba(16,185,129,0.4)", transition: { duration: 0.2 } },
+};
+
+const imageVariants = {
+  hidden: { opacity: 0, scale: 1.1 },
+  visible: { opacity: 1, scale: 1, transition: { duration: 0.6 } },
+};
+
+// -------------------------------------------------------
+// CARD COMPONENT
+// -------------------------------------------------------
+const Card = React.memo(function Card({ title, description, price, image, stock, onAddToCart }) {
+  return (
+    <motion.article
+      className="bg-white dark:bg-gray-900 rounded-2xl shadow-md overflow-hidden border border-gray-100 dark:border-gray-800"
+      variants={cardVariants}
+      initial="hidden"
+      whileInView="visible"
+      viewport={{ once: true }}
+      whileHover="hover"
+    >
+      <motion.div variants={hoverVariants}>
+        <figure>
+          <motion.img
+            src={`${image}&fm=webp`}
+            alt={title}
+            loading="lazy"
+            decoding="async"
+            className="w-full h-64 sm:h-72 md:h-80 object-cover"
+            variants={imageVariants}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true }}
+          />
+        </figure>
+
+        <div className="p-4">
+          <h3 className="font-bold text-lg text-gray-900 dark:text-white">{title}</h3>
+          <p className="text-gray-600 dark:text-gray-400 mt-1 text-sm sm:text-base">{description}</p>
+          <p className="font-semibold mt-2 text-primary">${price.toFixed(2)}</p>
+          <p className="text-sm mt-1 text-gray-500">{stock > 0 ? `${stock} in stock` : "Out of stock"}</p>
+
+          <button
+            onClick={onAddToCart}
+            disabled={stock <= 0}
+            className={`mt-4 w-full py-2 rounded-lg font-semibold transition text-white ${
+              stock > 0 ? "bg-primary hover:bg-primary/80" : "bg-gray-400 cursor-not-allowed"
+            }`}
+          >
+            {stock > 0 ? "Add to Cart" : "Sold Out"}
+          </button>
+        </div>
+      </motion.div>
+    </motion.article>
+  );
+});
+
+// -------------------------------------------------------
+// MAIN PRODUCTS COMPONENT
+// -------------------------------------------------------
+export default function Products() {
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
+  // Fetch products from backend
+  useEffect(() => {
+    fetch(`${API_BASE}/api/products`)
+      .then(res => {
+        if (!res.ok) throw new Error("Failed to fetch products");
+        return res.json();
+      })
+      .then(data => setProducts(data))
+      .catch(err => setError(err.message))
+      .finally(() => setLoading(false));
+  }, []);
+
+  // Add to cart handler
+  const handleAddToCart = useCallback(async (product) => {
+    try {
+      const res = await fetch(`${API_BASE}/api/cart`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId: product._id,
+          title: product.title,
+          price: product.price,
+          image: product.image,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to add to cart");
+      toast.success(`${product.title} added to cart!`);
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }, []);
+
+  // Skeleton loader
+  const SkeletonCard = () => <div className="bg-gray-200 dark:bg-gray-800 rounded-2xl h-72 sm:h-80 animate-pulse" />;
+
+  if (loading) {
+    return (
+      <section className="py-16 max-w-7xl mx-auto px-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        {Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} />)}
+      </section>
+    );
+  }
+
+  if (error) return <p className="text-center py-20 text-red-500 text-lg">{error}</p>;
+
+  return (
+    <section className="py-16 bg-gradient-to-b from-white to-gray-50 dark:from-[#0a0a0a] dark:to-[#111]">
+      <div className="max-w-7xl mx-auto px-4">
+        <h2 className="text-3xl sm:text-4xl font-extrabold text-center mb-6">
+          <span className="bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">Featured Gear</span>
+        </h2>
+
+        <p className="text-center text-gray-600 dark:text-gray-400 mb-12 max-w-2xl mx-auto">
+          Explore our most popular products, trusted by elite gamers worldwide.
+        </p>
+
+        <motion.div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6" initial="hidden" whileInView="visible" viewport={{ once: true }} transition={{ staggerChildren: 0.15 }}>
+          {products.map(product => (
+            <Card key={product._id} {...product} onAddToCart={() => handleAddToCart(product)} />
+          ))}
+        </motion.div>
+      </div>
+
+      <Toaster position="top-right" reverseOrder={false} />
+    </section>
+  );
+}
